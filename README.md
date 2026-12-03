@@ -180,8 +180,8 @@ on each key belong to the host. `desk-panel` keeps that split:
   monitor and watches `Notify` calls go to the notification daemon (dunst
   here), so nothing about it is reconfigured. The real id is in the daemon's
   *reply*, so each call is held until its reply is seen. A new notification
-  slides a banner over whatever screen is up for four seconds and blinks the
-  border three times — until the list is opened, for a critical one. Tapping
+  slides a banner over whatever screen is up for four seconds and outlines the
+  screen while it is up — until the list is opened, for a critical one. Tapping
   the banner opens the list; swipe up and down to scroll it, hold a row to
   remove it. deskd keeps the last 20 and resyncs the panel after a reconnect.
 - **App profiles**, like the Stream Deck's: an `[[app]]` in the config lists

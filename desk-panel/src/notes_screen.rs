@@ -1,5 +1,5 @@
 //! The notifications screen and the feedback a new one gets on every other
-//! screen: a banner over the top and a blinking border.
+//! screen: a banner over the top and a border.
 //!
 //! Rows are newest first. Swipe up and down to scroll, long-press a row to
 //! remove it, tap Clear to remove all (`desk_core::app` holds those rules).

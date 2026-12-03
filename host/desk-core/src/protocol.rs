@@ -164,7 +164,7 @@ pub enum HostMsg {
     /// Empties the panel's notification list; a resync follows as `note`s.
     NotesReset,
     /// A notification. `live` ones just arrived and get the banner and the
-    /// blinking border; the rest are a resync of history.
+    /// border; the rest are a resync of history.
     Note { note: Note, live: bool },
     /// Test hook: behave as if this gesture had just been made on the glass.
     Inject { gesture: Gesture },

@@ -29,12 +29,9 @@ pub const IDLE_MS: u64 = 60_000;
 pub const STATS_STALE_MS: u64 = 5_000;
 /// Samples kept for the stats screen's history graphs.
 pub const HISTORY_LEN: usize = 120;
-/// How long a new notification's banner covers the top of the screen.
+/// How long a new notification's banner, and the border with it, stay up.
+/// A critical one keeps its border until the notes screen is opened.
 pub const BANNER_MS: u64 = 4_000;
-/// Half a blink of the border: on for this long, then off for as long.
-pub const BLINK_MS: u64 = 300;
-/// Blinks for an ordinary notification. A critical one blinks until seen.
-pub const BLINKS: u64 = 3;
 
 pub struct Prompt {
     pub id: u64,
@@ -365,7 +362,7 @@ impl App {
                 if live && !seen_now {
                     // A critical alert still waiting to be seen stays
                     // critical: an ordinary one arriving after it must not
-                    // turn its persistent blink into three blinks.
+                    // take its border down with the banner.
                     let critical = critical || self.alert.as_ref().is_some_and(|a| a.critical);
                     self.alert = Some(Alert { id, since: now, critical });
                     self.update_overlay(now);
@@ -509,10 +506,8 @@ impl App {
     fn update_overlay(&mut self, now: u64) {
         let (banner, border) = match &self.alert {
             Some(a) => {
-                let elapsed = now.saturating_sub(a.since);
-                let phase = elapsed / BLINK_MS;
-                let blinking = a.critical || phase < 2 * BLINKS;
-                (elapsed < BANNER_MS, blinking && phase.is_multiple_of(2))
+                let banner = now.saturating_sub(a.since) < BANNER_MS;
+                (banner, banner || a.critical)
             }
             None => (false, false),
         };
@@ -527,9 +522,9 @@ impl App {
             self.border_on = border;
             self.dirty = true;
         }
-        // An ordinary alert is finished once it has stopped blinking and its
-        // banner is gone; a critical one waits for the notes screen.
-        if self.alert.as_ref().is_some_and(|a| !a.critical) && !banner && now.saturating_sub(self.alert.as_ref().map_or(0, |a| a.since)) >= 2 * BLINKS * BLINK_MS {
+        // An ordinary alert is finished once its banner is gone; a critical
+        // one waits for the notes screen.
+        if self.alert.as_ref().is_some_and(|a| !a.critical) && !banner {
             self.alert = None;
         }
     }
@@ -545,7 +540,7 @@ impl App {
             out.push(DeviceMsg::Screen { screen });
             if screen == ScreenId::Notes {
                 // Opening the list is seeing it: unread marks go, and a
-                // critical notification stops blinking.
+                // critical notification's border comes down.
                 for n in &mut self.notes {
                     n.unread = false;
                 }
@@ -756,32 +751,31 @@ mod tests {
     }
 
     #[test]
-    fn a_live_note_shows_a_banner_and_blinks_three_times() {
+    fn a_live_note_shows_a_banner_and_a_steady_border_while_it_is_up() {
         let mut app = ready();
         app.on_host(HostMsg::Note { note: note(1, 1), live: true }, 1_000);
         assert_eq!(overlay(&app), (true, Some(false)));
-        app.tick(1_000 + BLINK_MS);
-        assert_eq!(overlay(&app).1, None, "off half of the first blink");
-        app.tick(1_000 + 2 * BLINK_MS);
-        assert_eq!(overlay(&app).1, Some(false));
-        app.tick(1_000 + 2 * BLINKS * BLINK_MS);
-        assert_eq!(overlay(&app), (true, None), "blinking over, banner still up");
+        for t in (1_000..1_000 + BANNER_MS).step_by(100) {
+            app.tick(t);
+            assert_eq!(overlay(&app), (true, Some(false)), "border flickered at {t}");
+        }
         app.tick(1_000 + BANNER_MS);
         assert_eq!(overlay(&app), (false, None));
-        app.tick(1_000 + BANNER_MS + 10 * BLINK_MS);
+        app.tick(1_000 + 3 * BANNER_MS);
         assert_eq!(overlay(&app), (false, None), "an ordinary alert does not come back");
         assert_eq!(app.unread(), 1);
     }
 
     #[test]
-    fn a_critical_note_blinks_until_the_notes_screen_is_opened() {
+    fn a_critical_note_keeps_its_border_until_the_notes_screen_is_opened() {
         let mut app = ready();
         app.on_host(HostMsg::Note { note: note(1, URGENCY_CRITICAL), live: true }, 0);
-        // An even phase number is an "on" half of a blink.
-        app.tick(120 * BLINK_MS);
-        assert_eq!(overlay(&app), (false, Some(true)), "long after the banner, still blinking");
-        app.on_host(HostMsg::Goto { screen: ScreenId::Notes }, 121 * BLINK_MS);
-        app.tick(122 * BLINK_MS);
+        for t in (BANNER_MS..10 * BANNER_MS).step_by(100) {
+            app.tick(t);
+            assert_eq!(overlay(&app), (false, Some(true)), "border flickered at {t}");
+        }
+        app.on_host(HostMsg::Goto { screen: ScreenId::Notes }, 10 * BANNER_MS);
+        app.tick(10 * BANNER_MS + 1);
         assert_eq!(overlay(&app), (false, None));
         assert_eq!(app.unread(), 0);
     }
@@ -858,8 +852,7 @@ mod tests {
         let mut app = ready();
         app.on_host(HostMsg::Note { note: note(1, URGENCY_CRITICAL), live: true }, 0);
         app.on_host(HostMsg::Note { note: note(2, 1), live: true }, 1_000);
-        // An even phase long after three blinks would have ended.
-        app.tick(1_000 + 100 * BLINK_MS);
+        app.tick(1_000 + 10 * BANNER_MS);
         assert_eq!(overlay(&app), (false, Some(true)));
     }
 
